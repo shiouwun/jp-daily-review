@@ -154,6 +154,102 @@
             font-weight: 700;
         }
 
+        /* 隨機抽篇按鈕與特效 */
+        .random-btn {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: #ffffff;
+            border: 1px solid rgba(251, 191, 36, 0.4);
+            padding: 7px 15px;
+            border-radius: 20px;
+            font-size: 13.5px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            white-space: nowrap;
+        }
+        .random-btn:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 6px 20px rgba(245, 158, 11, 0.5);
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+        }
+        .random-btn:active {
+            transform: scale(0.96);
+        }
+        .random-chip {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+            color: #ffffff !important;
+            border-color: #fbbf24 !important;
+            box-shadow: 0 2px 10px rgba(245, 158, 11, 0.3);
+        }
+        .random-chip:hover {
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%) !important;
+        }
+        /* 手機端懸浮抽篇按鈕 */
+        .mobile-fab-random {
+            position: fixed;
+            bottom: 24px;
+            right: 20px;
+            z-index: 9999;
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: #ffffff;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            padding: 13px 20px;
+            border-radius: 50px;
+            font-size: 15px;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 8px 25px rgba(245, 158, 11, 0.55);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            backdrop-filter: blur(8px);
+            transition: all 0.2s;
+        }
+        .mobile-fab-random:active {
+            transform: scale(0.93);
+        }
+        /* 抽中卡片發光動畫 */
+        @keyframes randomHighlight {
+            0% { box-shadow: 0 0 0px #f59e0b; border-color: #f59e0b; }
+            40% { box-shadow: 0 0 35px rgba(245, 158, 11, 0.85); border-color: #fbbf24; }
+            100% { box-shadow: 0 12px 30px rgba(0,0,0,0.5); border-color: var(--border-color); }
+        }
+        .highlight-draw {
+            animation: randomHighlight 2.8s ease-out;
+            border-color: #f59e0b !important;
+        }
+        /* 隨機抽出提示 Toast */
+        #random-toast {
+            position: fixed;
+            top: 72px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid #f59e0b;
+            color: #ffffff;
+            padding: 11px 22px;
+            border-radius: 30px;
+            font-size: 13.5px;
+            font-weight: 800;
+            z-index: 10001;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.7);
+            display: none;
+            align-items: center;
+            gap: 8px;
+            backdrop-filter: blur(10px);
+            animation: fadeInDown 0.3s ease;
+            max-width: 90%;
+            text-align: center;
+        }
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translate(-50%, -20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
         /* 日期快速滑動欄 (Horizontal Date Bar) */
         .date-nav-wrapper {
             background: #0d1522;
@@ -433,8 +529,13 @@
                 <div class="logo-subtitle">Daily Japanese Shadowing Review</div>
             </div>
         </div>
-        <div class="stat-pill" id="total-days-badge">
-            收錄 21 天
+        <div style="display:flex; align-items:center; gap:8px;">
+            <button class="random-btn" onclick="drawRandomLesson()" title="隨機抽一篇跟讀複習">
+                🎲 隨機抽篇複習
+            </button>
+            <div class="stat-pill" id="total-days-badge">
+                收錄 21 天
+            </div>
         </div>
     </header>
 
@@ -453,6 +554,12 @@
         <div class="lightbox-close" onclick="closeLightbox(event)">✕</div>
         <img id="lightbox-img" src="" alt="圖卡大圖">
     </div>
+
+    <!-- 手機端懸浮抽篇按鈕與提示 -->
+    <button class="mobile-fab-random" onclick="drawRandomLesson()" title="隨機抽一篇跟讀複習">
+        🎲 隨機抽篇
+    </button>
+    <div id="random-toast"></div>
 
     <footer>
         💡 每日晨間 07:00 自動產出 ‧ 全漢字標註振假名與音調 ‧ 專為 JLPT N2 聽力與口說而生<br>
@@ -487,6 +594,10 @@
         function unlockApp() {
             document.getElementById('auth-overlay').style.display = 'none';
             renderApp();
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('random') === '1' || urlParams.get('draw') === '1') {
+                setTimeout(drawRandomLesson, 300);
+            }
         }
 
         document.getElementById('pass-input').addEventListener('keydown', (e) => {
@@ -513,6 +624,14 @@
             const container = document.getElementById('lessons-container');
             chipsBar.innerHTML = '';
             container.innerHTML = '';
+
+            // 0. 產生隨機抽篇 Chip
+            const randChip = document.createElement('div');
+            randChip.className = 'date-chip random-chip';
+            randChip.innerHTML = '🎲 隨機抽篇';
+            randChip.title = '隨機抽出歷史新聞跟讀複習';
+            randChip.onclick = () => drawRandomLesson();
+            chipsBar.appendChild(randChip);
 
             DAYS_DATA.forEach((day, idx) => {
                 // 1. 產生頂部日期 Chip
@@ -625,6 +744,45 @@
         function closeLightbox(e) {
             if (e.target.id === 'lightbox-modal' || e.target.className === 'lightbox-close') {
                 document.getElementById('lightbox-modal').style.display = 'none';
+            }
+        }
+
+        // 隨機抽一篇跟讀複習
+        function drawRandomLesson() {
+            if (!DAYS_DATA || DAYS_DATA.length === 0) return;
+            const randIdx = Math.floor(Math.random() * DAYS_DATA.length);
+            const picked = DAYS_DATA[randIdx];
+
+            // 1. 更新 date-chip 樣式 (跳過第 0 個 random-chip)
+            const chips = document.querySelectorAll('.date-chip:not(.random-chip)');
+            chips.forEach((c, i) => {
+                if (i === randIdx) {
+                    c.classList.add('active');
+                    c.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                } else {
+                    c.classList.remove('active');
+                }
+            });
+
+            // 2. 滾動至卡片並加上發光特效
+            const targetEl = document.getElementById(`day-${picked.date_key}`);
+            if (targetEl) {
+                targetEl.classList.remove('highlight-draw');
+                void targetEl.offsetWidth; // 強制重繪觸發動畫
+                targetEl.classList.add('highlight-draw');
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+
+            // 3. 顯示抽出提示 Toast
+            const toast = document.getElementById('random-toast');
+            if (toast) {
+                const previewTitle = (picked.headline_plain || '').slice(0, 24);
+                toast.innerHTML = `🎲 <strong>抽中複習：</strong>【${picked.date_fmt}】${previewTitle}...`;
+                toast.style.display = 'flex';
+                clearTimeout(window._toastTimer);
+                window._toastTimer = setTimeout(() => {
+                    toast.style.display = 'none';
+                }, 3800);
             }
         }
     </script>
